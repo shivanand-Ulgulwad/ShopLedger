@@ -1,0 +1,27 @@
+
+package com.shopledger.auth.dto;
+
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Getter
+@Setter
+@NoArgsConstructor
+public class LoginRequest {
+
+    @NotBlank(message = "Shop code is required")
+    @Size(max = 30, message = "Shop code cannot exceed 30 characters")
+    private String shopCode;
+
+    @NotBlank(message = "Email is required")
+    @Email(message = "Please provide a valid email address")
+    @Size(max = 150, message = "Email cannot exceed 150 characters")
+    private String email;
+
+    @NotBlank(message = "Password is required")
+    private String password;
+}
