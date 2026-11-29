@@ -34,4 +34,7 @@ public interface UserRepository extends JpaRepository<UserEntity, Long> {
             @Param("shopCode") String shopCode,
             @Param("email") String email
     );
+
+    @EntityGraph(attributePaths = "shop")
+    Optional<UserEntity> findWithShopById(Long id);
 }
