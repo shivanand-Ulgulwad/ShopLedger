@@ -37,6 +37,7 @@ public class CategoryController {
             @RequestParam(defaultValue = "0")
             @Min(0) int page,
 
+
             @RequestParam(defaultValue = "10")
             @Min(1) @Max(100) int size,
 
@@ -46,10 +47,12 @@ public class CategoryController {
 
             @RequestParam(defaultValue = "asc")
             @Pattern(regexp = "(?i)asc|desc")
-            String direction) {
+            String direction,
+            @RequestParam(defaultValue = "true")
+            boolean activeOnly) {
 
         Page<CategoryResponse> response =
-                categoryService.getAllCategories(page, size, sortBy, direction);
+                categoryService.getAllCategories(page, size, sortBy, direction,activeOnly);
 
         return ResponseEntity.ok(response);
     }

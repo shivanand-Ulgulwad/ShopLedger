@@ -16,6 +16,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +30,7 @@ public class CategoryService {
     private final ShopRepository shopRepository;
     private final CurrentUserService currentUserService;
 
+    @PreAuthorize("hasAnyRole('OWNER', 'MANAGER')")
     @Transactional
     public CategoryResponse createCategory(CreateCategoryRequest request) {
 
@@ -64,7 +66,11 @@ public class CategoryService {
 
     @Transactional(readOnly = true)
     public Page<CategoryResponse> getAllCategories(
-            int page, int size, String sortBy, String direction) {
+            int page,
+            int size,
+            String sortBy,
+            String direction,
+            boolean activeOnly) {
 
         Long shopId = currentUserService.getCurrentShopId();
 
@@ -74,8 +80,17 @@ public class CategoryService {
 
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        return categoryRepository.findAllByShop_Id(shopId, pageable)
-                .map(this::mapToResponse);
+        Page<CategoryEntity> categories;
+
+        if (activeOnly) {
+            categories = categoryRepository
+                    .findAllByShop_IdAndActiveTrue(shopId, pageable);
+        } else {
+            categories = categoryRepository
+                    .findAllByShop_Id(shopId, pageable);
+        }
+
+        return categories.map(this::mapToResponse);
     }
 
     @Transactional(readOnly = true)
@@ -94,6 +109,7 @@ public class CategoryService {
         return mapToResponse(category);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER', 'MANAGER')")
     @Transactional
     public CategoryResponse updateCategory(
             Long categoryId,
@@ -135,6 +151,7 @@ public class CategoryService {
         return mapToResponse(updatedCategory);
     }
 
+    @PreAuthorize("hasAnyRole('OWNER', 'MANAGER')")
     @Transactional
     public void deactivateCategory(Long categoryId) {
 
