@@ -59,7 +59,7 @@ public class CategoryController {
 
     @GetMapping("/{categoryId}")
     public ResponseEntity<CategoryResponse> getCategoryById(
-            @PathVariable Long categoryId) {
+            @PathVariable @Min(1) Long categoryId) {
 
         CategoryResponse response = categoryService.getCategoryById(categoryId);
 
