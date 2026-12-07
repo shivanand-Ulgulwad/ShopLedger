@@ -27,4 +27,9 @@ public interface CategoryRepository extends JpaRepository<CategoryEntity, Long> 
 
     Page<CategoryEntity> findAllByShop_IdAndActiveTrue(
             Long shopId, Pageable pageable);
+
+    Optional<CategoryEntity> findByIdAndShop_IdAndActiveTrue(
+            Long id,
+            Long shopId
+    );
 }
