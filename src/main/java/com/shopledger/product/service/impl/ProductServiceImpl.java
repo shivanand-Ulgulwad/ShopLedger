@@ -7,6 +7,7 @@ import com.shopledger.category.repository.CategoryRepository;
 import com.shopledger.common.exception.ApiException;
 import com.shopledger.product.dto.CreateProductRequest;
 import com.shopledger.product.dto.ProductResponse;
+import com.shopledger.product.dto.UpdateProductRequest;
 import com.shopledger.product.entity.ProductEntity;
 import com.shopledger.product.repository.ProductRepository;
 import com.shopledger.product.service.ProductService;
@@ -81,6 +82,74 @@ public class ProductServiceImpl implements ProductService {
 
         // 7. Convert entity into response DTO
         return mapToResponse(savedProduct);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProductResponse getProductById(Long productId) {
+
+        Long shopId = currentUserService.getCurrentShopId();
+
+        ProductEntity product = productRepository
+                .findByIdAndShop_Id(productId, shopId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND,
+                        "PRODUCT_NOT_FOUND",
+                        "Product not found"
+                ));
+
+        return mapToResponse(product);
+    }
+
+    @Override
+    @Transactional
+    public ProductResponse updateProduct(
+            Long productId,
+            UpdateProductRequest request
+    ) {
+
+        Long shopId = currentUserService.getCurrentShopId();
+
+        ProductEntity product = productRepository
+                .findByIdAndShop_Id(productId, shopId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND,
+                        "PRODUCT_NOT_FOUND",
+                        "Product not found"
+                ));
+
+        if (productRepository.existsByShop_IdAndSkuIgnoreCaseAndIdNot(
+                shopId,
+                request.sku().trim(),
+                productId
+        )) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "PRODUCT_SKU_ALREADY_EXISTS",
+                    "A product with this SKU already exists"
+            );
+        }
+
+        CategoryEntity category = categoryRepository
+                .findByIdAndShop_IdAndActiveTrue(request.categoryId(), shopId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND,
+                        "CATEGORY_NOT_FOUND",
+                        "Category not found"
+                ));
+
+        product.setCategory(category);
+        product.setName(request.name().trim());
+        product.setDescription(normalizeDescription(request.description()));
+        product.setSku(request.sku().trim());
+        product.setBarcode(normalizeDescription(request.barcode()));
+        product.setPurchasePrice(request.purchasePrice());
+        product.setSellingPrice(request.sellingPrice());
+        product.setStockQuantity(request.stockQuantity());
+
+        ProductEntity updatedProduct = productRepository.save(product);
+
+        return mapToResponse(updatedProduct);
     }
 
 
