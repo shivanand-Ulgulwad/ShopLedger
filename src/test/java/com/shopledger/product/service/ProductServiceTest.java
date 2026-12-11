@@ -18,9 +18,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import com.shopledger.product.dto.CreateProductRequest;
 
@@ -568,4 +570,357 @@ class ProductServiceTest {
         verify(productRepository, never())
                 .save(any(ProductEntity.class));
     }
+
+    @Test
+    void shouldDeactivateProductSuccessfully() {
+
+        // Arrange
+        when(currentUserService.getCurrentShopId())
+                .thenReturn(1L);
+
+        ProductEntity product = new ProductEntity();
+        product.setId(100L);
+        product.setShop(shop);
+        product.setCategory(category);
+        product.setName("Laptop");
+        product.setActive(true);
+
+        when(productRepository.findByIdAndShop_Id(100L, 1L))
+                .thenReturn(Optional.of(product));
+
+        // Act
+        productService.deactivateProduct(100L);
+
+        // Assert
+        assertFalse(product.isActive());
+
+        // Verify
+        verify(productRepository).findByIdAndShop_Id(100L, 1L);
+        verify(productRepository).save(product);
+    }
+
+    @Test
+    void shouldRejectProductDeactivationWhenProductDoesNotBelongToCurrentShop() {
+
+        // Arrange
+        when(currentUserService.getCurrentShopId())
+                .thenReturn(1L);
+
+        when(productRepository.findByIdAndShop_Id(100L, 1L))
+                .thenReturn(Optional.empty());
+
+        // Act and Assert
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> productService.deactivateProduct(100L)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
+
+        assertEquals(
+                "PRODUCT_NOT_FOUND",
+                exception.getErrorCode()
+        );
+
+        // Verify
+        verify(productRepository, never())
+                .save(any(ProductEntity.class));
+    }
+
+    @Test
+    void shouldReturnPaginatedProductsForCurrentShop() {
+
+        // Arrange
+        when(currentUserService.getCurrentShopId())
+                .thenReturn(1L);
+
+        ProductEntity product1 = new ProductEntity();
+        product1.setId(100L);
+        product1.setShop(shop);
+        product1.setCategory(category);
+        product1.setName("Laptop");
+        product1.setSku("LAP001");
+        product1.setPurchasePrice(new BigDecimal("40000.00"));
+        product1.setSellingPrice(new BigDecimal("50000.00"));
+        product1.setStockQuantity(10);
+        product1.setActive(true);
+
+        ProductEntity product2 = new ProductEntity();
+        product2.setId(101L);
+        product2.setShop(shop);
+        product2.setCategory(category);
+        product2.setName("Keyboard");
+        product2.setSku("KEY001");
+        product2.setPurchasePrice(new BigDecimal("500.00"));
+        product2.setSellingPrice(new BigDecimal("800.00"));
+        product2.setStockQuantity(20);
+        product2.setActive(true);
+
+        Pageable pageable = PageRequest.of(
+                0,
+                2,
+                Sort.by("name").ascending()
+        );
+
+        Page<ProductEntity> productPage = new PageImpl<>(
+                List.of(product1, product2),
+                pageable,
+                2
+        );
+
+        when(productRepository.searchProducts(
+                1L, null, null, true, pageable
+        )).thenReturn(productPage);
+
+        // Act
+        Page<ProductResponse> response = productService.getProducts(
+                null,
+                null,
+                true,
+                pageable
+        );
+
+        // Assert
+        assertEquals(2, response.getTotalElements());
+        assertEquals(1, response.getTotalPages());
+        assertEquals(2, response.getContent().size());
+
+        assertEquals("Laptop", response.getContent().get(0).name());
+        assertEquals("Keyboard", response.getContent().get(1).name());
+
+        assertEquals(100L, response.getContent().get(0).id());
+        assertEquals(101L, response.getContent().get(1).id());
+
+        // Verify
+        verify(productRepository).searchProducts(
+                1L, null, null, true, pageable
+        );
+    }
+
+    @Test
+    void shouldSearchProductsByNameOrSku() {
+
+        // Arrange
+        when(currentUserService.getCurrentShopId())
+                .thenReturn(1L);
+
+        String search = "Laptop";
+
+        Pageable pageable = PageRequest.of(0, 10);
+
+        ProductEntity product = new ProductEntity();
+        product.setId(100L);
+        product.setShop(shop);
+        product.setCategory(category);
+        product.setName("Gaming Laptop");
+        product.setSku("LAP001");
+        product.setPurchasePrice(new BigDecimal("40000.00"));
+        product.setSellingPrice(new BigDecimal("50000.00"));
+        product.setStockQuantity(10);
+        product.setActive(true);
+
+        Page<ProductEntity> productPage = new PageImpl<>(
+                List.of(product),
+                pageable,
+                1
+        );
+
+        when(productRepository.searchProducts(
+                1L, search, null, true, pageable
+        )).thenReturn(productPage);
+
+        // Act
+        Page<ProductResponse> response = productService.getProducts(
+                search,
+                null,
+                true,
+                pageable
+        );
+
+        // Assert
+        assertEquals(1, response.getTotalElements());
+        assertEquals("Gaming Laptop", response.getContent().get(0).name());
+        assertEquals("LAP001", response.getContent().get(0).sku());
+
+        // Verify
+        verify(productRepository).searchProducts(
+                1L, search, null, true, pageable
+        );
+    }
+
+    @Test
+    void shouldFilterProductsByCategory() {
+
+        // Arrange
+        when(currentUserService.getCurrentShopId())
+                .thenReturn(1L);
+
+        Long categoryId = 10L;
+        Pageable pageable = PageRequest.of(0, 10);
+
+        ProductEntity product = new ProductEntity();
+        product.setId(100L);
+        product.setShop(shop);
+        product.setCategory(category);
+        product.setName("Laptop");
+        product.setSku("LAP001");
+        product.setPurchasePrice(new BigDecimal("40000.00"));
+        product.setSellingPrice(new BigDecimal("50000.00"));
+        product.setStockQuantity(10);
+        product.setActive(true);
+
+        Page<ProductEntity> productPage = new PageImpl<>(
+                List.of(product),
+                pageable,
+                1
+        );
+
+        when(productRepository.searchProducts(
+                1L, null, categoryId, true, pageable
+        )).thenReturn(productPage);
+
+        // Act
+        Page<ProductResponse> response = productService.getProducts(
+                null,
+                categoryId,
+                true,
+                pageable
+        );
+
+        // Assert
+        assertEquals(1, response.getTotalElements());
+        assertEquals(categoryId, response.getContent().get(0).categoryId());
+        assertEquals("Electronics", response.getContent().get(0).categoryName());
+
+        // Verify
+        verify(productRepository).searchProducts(
+                1L, null, categoryId, true, pageable
+        );
+    }
+
+    @Test
+    void shouldIncludeInactiveProductsWhenActiveOnlyIsFalse() {
+
+        // Arrange
+        when(currentUserService.getCurrentShopId())
+                .thenReturn(1L);
+
+        Pageable pageable = PageRequest.of(0, 10);
+
+        ProductEntity inactiveProduct = new ProductEntity();
+        inactiveProduct.setId(102L);
+        inactiveProduct.setShop(shop);
+        inactiveProduct.setCategory(category);
+        inactiveProduct.setName("Old Mouse");
+        inactiveProduct.setSku("MOU001");
+        inactiveProduct.setPurchasePrice(new BigDecimal("200.00"));
+        inactiveProduct.setSellingPrice(new BigDecimal("350.00"));
+        inactiveProduct.setStockQuantity(0);
+        inactiveProduct.setActive(false);
+
+        Page<ProductEntity> productPage = new PageImpl<>(
+                List.of(inactiveProduct),
+                pageable,
+                1
+        );
+
+        when(productRepository.searchProducts(
+                1L, null, null, false, pageable
+        )).thenReturn(productPage);
+
+        // Act
+        Page<ProductResponse> response = productService.getProducts(
+                null,
+                null,
+                false,
+                pageable
+        );
+
+        // Assert
+        assertEquals(1, response.getTotalElements());
+        assertFalse(response.getContent().get(0).active());
+
+        // Verify
+        verify(productRepository).searchProducts(
+                1L, null, null, false, pageable
+        );
+    }
+
+    @Test
+    void shouldTrimSearchTextBeforeCallingRepository() {
+
+        // Arrange
+        when(currentUserService.getCurrentShopId())
+                .thenReturn(1L);
+
+        Pageable pageable = PageRequest.of(0, 10);
+
+        when(productRepository.searchProducts(
+                1L, "Laptop", null, true, pageable
+        )).thenReturn(Page.empty(pageable));
+
+        // Act
+        productService.getProducts(
+                " Laptop ",
+                null,
+                true,
+                pageable
+        );
+
+        // Assert
+        verify(productRepository).searchProducts(
+                1L, "Laptop", null, true, pageable
+        );
+    }
+
+    @Test
+    void shouldApplyCombinedProductFilters() {
+
+        // Arrange
+        when(currentUserService.getCurrentShopId())
+                .thenReturn(1L);
+
+        Pageable pageable = PageRequest.of(0, 10);
+
+        ProductEntity product = new ProductEntity();
+        product.setId(103L);
+        product.setShop(shop);
+        product.setCategory(category);
+        product.setName("Dell Laptop");
+        product.setSku("LAP003");
+        product.setPurchasePrice(new BigDecimal("40000.00"));
+        product.setSellingPrice(new BigDecimal("50000.00"));
+        product.setStockQuantity(5);
+        product.setActive(true);
+
+        Page<ProductEntity> productPage = new PageImpl<>(
+                List.of(product),
+                pageable,
+                1
+        );
+
+        when(productRepository.searchProducts(
+                1L, "Laptop", 10L, true, pageable
+        )).thenReturn(productPage);
+
+        // Act
+        Page<ProductResponse> response = productService.getProducts(
+                " Laptop ",
+                10L,
+                true,
+                pageable
+        );
+
+        // Assert
+        assertEquals(1, response.getTotalElements());
+        assertEquals("Dell Laptop", response.getContent().get(0).name());
+        assertEquals(10L, response.getContent().get(0).categoryId());
+        assertTrue(response.getContent().get(0).active());
+
+        // Verify
+        verify(productRepository).searchProducts(
+                1L, "Laptop", 10L, true, pageable
+        );
+    }
+
 }

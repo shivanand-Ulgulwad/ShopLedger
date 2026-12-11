@@ -14,6 +14,8 @@ import com.shopledger.product.service.ProductService;
 import com.shopledger.shop.entity.ShopEntity;
 import com.shopledger.shop.repository.ShopRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -150,6 +152,49 @@ public class ProductServiceImpl implements ProductService {
         ProductEntity updatedProduct = productRepository.save(product);
 
         return mapToResponse(updatedProduct);
+    }
+
+    @Override
+    @Transactional
+    public void deactivateProduct(Long productId) {
+
+        Long shopId = currentUserService.getCurrentShopId();
+
+        ProductEntity product = productRepository
+                .findByIdAndShop_Id(productId, shopId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND,
+                        "PRODUCT_NOT_FOUND",
+                        "Product not found"
+                ));
+
+        product.setActive(false);
+
+        productRepository.save(product);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<ProductResponse> getProducts(
+            String search,
+            Long categoryId,
+            boolean activeOnly,
+            Pageable pageable
+    ) {
+
+        Long shopId = currentUserService.getCurrentShopId();
+
+        String normalizedSearch = normalizeDescription(search);
+
+        Page<ProductEntity> products = productRepository.searchProducts(
+                shopId,
+                normalizedSearch,
+                categoryId,
+                activeOnly,
+                pageable
+        );
+
+        return products.map(this::mapToResponse);
     }
 
 
