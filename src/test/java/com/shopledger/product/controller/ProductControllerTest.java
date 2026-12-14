@@ -329,5 +329,57 @@ class ProductControllerTest {
         );
     }
 
+    @Test
+    @WithMockUser(roles = "CASHIER")
+    void getProducts_withNegativePage_shouldReturnBadRequest() throws Exception {
+
+        mockMvc.perform(get("/api/v1/products")
+                        .param("page", "-1"))
+                .andExpect(status().isBadRequest());
+
+        verify(productService, never()).getProducts(
+                any(), any(), anyBoolean(), any(Pageable.class)
+        );
+    }
+
+    @Test
+    @WithMockUser(roles = "CASHIER")
+    void getProducts_withSizeBelowMinimum_shouldReturnBadRequest() throws Exception {
+
+        mockMvc.perform(get("/api/v1/products")
+                        .param("size", "0"))
+                .andExpect(status().isBadRequest());
+
+        verify(productService, never()).getProducts(
+                any(), any(), anyBoolean(), any(Pageable.class)
+        );
+    }
+
+    @Test
+    @WithMockUser(roles = "CASHIER")
+    void getProducts_withSizeAboveMaximum_shouldReturnBadRequest() throws Exception {
+
+        mockMvc.perform(get("/api/v1/products")
+                        .param("size", "101"))
+                .andExpect(status().isBadRequest());
+
+        verify(productService, never()).getProducts(
+                any(), any(), anyBoolean(), any(Pageable.class)
+        );
+    }
+
+    @Test
+    @WithMockUser(roles = "CASHIER")
+    void getProducts_withInvalidSortBy_shouldReturnBadRequest() throws Exception {
+
+        mockMvc.perform(get("/api/v1/products")
+                        .param("sortBy", "invalidField"))
+                .andExpect(status().isBadRequest());
+
+        verify(productService, never()).getProducts(
+                any(), any(), anyBoolean(), any(Pageable.class)
+        );
+    }
+
 
 }
