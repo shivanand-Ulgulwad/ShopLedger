@@ -1,4 +1,4 @@
-package com.shopledger.auth.service;
+package com.shopledger.shop.service;
 
 import com.shopledger.auth.dto.RegisterShopRequest;
 import com.shopledger.auth.dto.UserInfoResponse;

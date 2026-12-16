@@ -18,4 +18,9 @@ public interface InventoryMovementRepository
             Long shopId,
             Long productId
     );
+
+    List<InventoryMovementEntity> findAllByShop_IdAndProduct_IdOrderByCreatedAtDesc(
+            Long shopId,
+            Long productId
+    );
 }

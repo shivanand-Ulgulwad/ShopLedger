@@ -3,7 +3,7 @@ package com.shopledger.auth.controller;
 
 import com.shopledger.auth.dto.RegisterShopRequest;
 import com.shopledger.auth.dto.UserInfoResponse;
-import com.shopledger.auth.service.ShopRegistrationService;
+import com.shopledger.shop.service.ShopRegistrationService;
 import com.shopledger.auth.dto.AuthResponse;
 import com.shopledger.auth.dto.LoginRequest;
 import com.shopledger.auth.service.LoginService;
