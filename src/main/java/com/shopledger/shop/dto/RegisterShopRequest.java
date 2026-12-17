@@ -1,5 +1,5 @@
 
-package com.shopledger.auth.dto;
+package com.shopledger.shop.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;

@@ -1,6 +1,6 @@
 package com.shopledger.shop.service;
 
-import com.shopledger.auth.dto.RegisterShopRequest;
+import com.shopledger.shop.dto.RegisterShopRequest;
 import com.shopledger.auth.dto.UserInfoResponse;
 import com.shopledger.common.exception.ApiException;
 import com.shopledger.shop.entity.ShopEntity;
