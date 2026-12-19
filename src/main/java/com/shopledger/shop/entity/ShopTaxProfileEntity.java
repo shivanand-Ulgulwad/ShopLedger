@@ -28,7 +28,6 @@ public class ShopTaxProfileEntity {
     @JoinColumn(
             name = "shop_id",
             nullable = false,
-            unique = true,
             foreignKey = @ForeignKey(name = "fk_shop_tax_profiles_shop")
     )
     private ShopEntity shop;
