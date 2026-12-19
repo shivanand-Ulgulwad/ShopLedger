@@ -30,15 +30,16 @@ The application is being developed with a focus on:
 | Module | Description | Status |
 |---|---|---|
 | Authentication | Shop registration, login, JWT authentication | ✅ Core implemented |
-| Shop Management | Shop registration and shop information | 🚧 In progress |
-| User Management | Staff accounts and role management | 📋 Planned |
-| Category Management | Shop-specific category CRUD | ✅ Core implemented |
-| Product Management | Product catalog and pricing | 📋 Planned |
-| Inventory Management | Stock ledger and stock adjustments | 📋 Planned |
+| Shop Management | Shop registration and shop information | 🚧 Core registration implemented |
+| User Management | Staff accounts and role management | 🚧 Core staff endpoint implemented |
+| Category Management | Shop-specific category CRUD | ✅ Implemented |
+| Product Management | Product catalog, pricing, search and pagination | ✅ Implemented |
+| Inventory Management | Stock IN, OUT, adjustments and movement history | ✅ Implemented |
+| GST Configuration | Shop tax profiles and product tax details | 🚧 Entities, repositories and DTO validation implemented |
 | Supplier Management | Supplier information and records | 📋 Planned |
 | Purchase Management | Purchase entries and stock receiving | 📋 Planned |
 | Customer Management | Customer profiles and account ledger | 📋 Planned |
-| Billing | GST invoices and bill processing | 📋 Planned |
+| Billing | GST invoices and bill processing | 🚧 In development |
 | Payment Management | Cash, UPI, card and credit payments | 📋 Planned |
 | Reports | Sales, inventory and profit reports | 📋 Planned |
 | Audit Logging | Tracking important business operations | 📋 Planned |
@@ -136,28 +137,29 @@ Multiple shops share the same database, but each shop's business data is isolate
 
 ```text
                  ShopLedger Application
-                          |
-              Spring Security + JWT
-                          |
-                  CurrentUserService
-                          |
-                   Authenticated User
-                          |
-                       Shop ID
-                          |
-              Tenant-Scoped Operations
-                          |
-                 Shared MySQL Database
-                          |
-              +-----------+-----------+
-              |                       |
-           Shop A                  Shop B
-              |                       |
-        Categories              Categories
-        Products                Products
-        Inventory               Inventory
-        Customers               Customers
-        Bills                   Bills
+                         |
+             Spring Security + JWT
+                         |
+                 CurrentUserService
+                         |
+                  Authenticated User
+                         |
+                      Shop ID
+                         |
+             Tenant-Scoped Operations
+                         |
+                Shared MySQL Database
+                         |
+             +-----------+-----------+
+             |                       |
+          Shop A                  Shop B
+             |                       |
+       Categories              Categories
+       Products                Products
+       Inventory               Inventory
+       Tax Details             Tax Details
+       Customers               Customers
+       Invoices                 Invoices
 ```
 
 ### Implemented
@@ -168,7 +170,13 @@ Multiple shops share the same database, but each shop's business data is isolate
 - Shop ID retrieval from the authenticated user's security context.
 - Tenant-scoped category queries.
 - Category ownership validation using shop ID.
+- Tenant-scoped product operations.
+- Product ownership validation using shop ID.
+- Tenant-scoped inventory operations.
+- Product ownership verification before stock operations.
 - Shop association assigned by the backend rather than accepting shop ID from client requests.
+- Shop-specific tax profile association.
+- Product tax detail association with product ownership.
 
 ### Multi-Tenant Security Principle
 
@@ -179,7 +187,7 @@ The backend retrieves the authenticated user's shop context and uses it to scope
 ### Planned Enhancements
 
 - Centralized tenant isolation strategy.
-- Tenant isolation for all business modules.
+- Tenant isolation verification across all business modules.
 - Cross-tenant integration testing.
 - Protection against insecure direct object references (IDOR).
 - Tenant isolation verification for read, update and delete operations.
@@ -221,9 +229,9 @@ ShopLedger is designed with three primary user roles.
 - Cannot access purchase prices or profit reports.
 - Cannot delete business records.
 
-Role enforcement will be implemented using Spring Security and method-level authorization.
+Role enforcement is implemented using Spring Security and method-level authorization for protected operations.
 
-**Status:** Role definitions are implemented. Complete endpoint-level authorization and role testing are pending.
+**Status:** Role definitions are implemented. Inventory endpoint role restrictions have been implemented and tested. Complete endpoint-level authorization across all modules remains in progress.
 
 ---
 
@@ -246,6 +254,7 @@ Implemented shop-specific category management with tenant-scoped database querie
 - Sorting support.
 - DTO-based API responses.
 - Transactional service methods.
+- Category controller and service tests.
 
 ### Category APIs
 
@@ -300,14 +309,211 @@ Allowed sorting fields currently include `name`, `createdAt`, and `id`.
 ### Remaining Enhancements
 
 - Active/inactive category filtering.
-- Role-based endpoint authorization.
+- Complete role-based endpoint authorization.
 - Cross-tenant integration tests.
 - Product association validation.
 - Additional validation and edge-case tests.
 
 ---
 
-# 🧱 5. System Architecture
+## 📦 5. Product Management
+
+Implemented shop-specific product management with tenant-scoped database operations.
+
+### Implemented Features
+
+- Create products.
+- Retrieve products by ID.
+- Update product details.
+- Soft deactivation of products.
+- Product SKU validation.
+- Duplicate SKU prevention within a shop.
+- Case-insensitive SKU duplicate checking.
+- Product-to-category association.
+- Shop-specific product association.
+- Category ownership validation.
+- Purchase price and selling price using `BigDecimal`.
+- Initial stock quantity management.
+- Active/inactive product handling.
+- Paginated product retrieval.
+- Product search.
+- DTO-based API responses.
+- Transactional service methods.
+- Product repository, service and controller tests.
+
+### Product Management Design
+
+- Product records are associated with a shop.
+- Product categories are associated with the same shop.
+- SKU uniqueness is enforced within a shop.
+- Product queries are scoped using the authenticated user's shop ID.
+- Product deactivation uses soft deletion rather than physically removing records.
+- Product stock quantity is maintained as the current stock balance.
+
+### Product APIs
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/v1/products` | Create product |
+| GET | `/api/v1/products` | Retrieve paginated products |
+| GET | `/api/v1/products/{id}` | Retrieve product by ID |
+| PUT | `/api/v1/products/{id}` | Update product |
+| DELETE | `/api/v1/products/{id}` | Deactivate product |
+
+### Remaining Enhancements
+
+- Product filtering enhancements.
+- Additional product-related validation.
+- Complete role-based authorization.
+- Product tax configuration API.
+- Cross-tenant integration testing.
+
+---
+
+## 📊 6. Inventory Management
+
+Implemented inventory management with stock movement tracking and transactional stock operations.
+
+### Implemented Features
+
+- Stock IN operations.
+- Stock OUT operations.
+- Stock adjustment operations.
+- Product stock quantity updates.
+- Previous and new stock balance tracking.
+- Inventory movement history.
+- Movement type tracking.
+- Movement reason tracking.
+- Shop-specific inventory operations.
+- Product ownership validation.
+- Insufficient stock validation.
+- Inactive product validation.
+- Transactional inventory operations.
+- Pessimistic locking for product stock updates.
+- Role-based access restrictions.
+- Inventory controller, service and repository tests.
+
+### Inventory Movement Types
+
+| Movement Type | Description |
+|---|---|
+| IN | Adds stock to the product |
+| OUT | Removes stock from the product |
+| ADJUSTMENT | Sets the stock to a specified quantity |
+
+### Inventory Design
+
+ShopLedger maintains the current stock balance in the product record.
+
+The `inventory_movements` table stores the history of stock changes.
+
+Each inventory movement records:
+
+- Shop.
+- Product.
+- Movement type.
+- Quantity.
+- Previous stock.
+- New stock.
+- Reason.
+- Creation timestamp.
+
+This approach maintains a stock movement audit history without introducing a separate inventory balance table.
+
+### Inventory APIs
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/v1/inventory/stock-in` | Add stock |
+| POST | `/api/v1/inventory/stock-out` | Remove stock |
+| POST | `/api/v1/inventory/adjust` | Adjust stock quantity |
+| GET | `/api/v1/inventory/products/{productId}/history` | Retrieve product stock movement history |
+
+### Inventory Security
+
+- OWNER and MANAGER can perform stock IN, OUT and adjustment operations.
+- OWNER, MANAGER and CASHIER can access permitted stock movement history.
+- Product ownership is verified against the authenticated user's shop.
+- Stock operations use pessimistic locking to protect against concurrent updates.
+- Insufficient stock and inactive products are rejected.
+
+### Remaining Enhancements
+
+- Integration with purchase management.
+- Automatic stock deduction during billing.
+- Stock alerts and low-stock notifications.
+- Inventory reports.
+- Advanced stock reconciliation.
+
+---
+
+## 🧾 7. GST Tax Configuration
+
+Implemented the initial GST tax configuration foundation for shop and product tax information.
+
+### Implemented Features
+
+- Shop tax profile entity.
+- Product tax detail entity.
+- Shop-specific tax profile association.
+- Product-specific tax detail association.
+- GSTIN field for registered shops.
+- Shop state code and state name.
+- Shop GST registration status.
+- Product HSN code.
+- Product GST rate using `BigDecimal`.
+- Unique shop tax profile per shop.
+- Unique product tax detail per product.
+- Database-level GST rate range constraint.
+- Tenant-scoped product tax repository query.
+- Shop tax profile repository query.
+- Request DTO validation.
+- Custom shop tax profile validation.
+- GSTIN structural format validation.
+- State code validation.
+- GST rate range and decimal precision validation.
+
+### GST Configuration Entities
+
+| Entity | Purpose |
+|---|---|
+| ShopTaxProfileEntity | Stores shop GST registration and state information |
+| ProductTaxDetailEntity | Stores product HSN code and GST rate |
+
+### Validation Rules
+
+**Shop Tax Profile**
+- State code is required and must contain exactly two digits.
+- State name is required and cannot exceed 100 characters.
+- Registration status is required.
+- GSTIN is required for registered shops.
+- GSTIN format is validated for registered shops.
+
+**Product Tax Details**
+- Product ID is required and must be positive.
+- HSN code is required and cannot exceed 20 characters.
+- GST rate is required.
+- GST rate must be between `0.00` and `100.00`.
+- GST rate supports a maximum of two decimal places.
+
+### Database Design
+
+The tax configuration is maintained separately from the existing shop and product entities.
+
+- Each shop can have one tax profile.
+- Each product can have one tax detail record.
+- Tax information is associated through foreign keys.
+- Historical invoice tax information will be stored separately when billing is implemented.
+
+### Current Status
+
+Shop and product tax entities, repositories, Flyway migration and request DTO validation are implemented.
+
+Shop tax profile and product tax detail controllers, services and complete API workflows are still pending.
+
+---
+
+# 🧱 8. System Architecture
 
 ShopLedger follows a **Modular Monolith Architecture**.
 
@@ -316,22 +522,22 @@ The application is maintained as a single Spring Boot application, organized int
 Each module follows a layered architecture:
 
 ```text
-             REST API Request
-                    |
-                    v
-             Controller Layer
-                    |
-                    v
-              Service Layer
-                    |
-                    v
-             Repository Layer
-                    |
-                    v
-             Hibernate / JPA
-                    |
-                    v
-               MySQL Database
+            REST API Request
+                   |
+                   v
+            Controller Layer
+                   |
+                   v
+             Service Layer
+                   |
+                   v
+            Repository Layer
+                   |
+                   v
+            Hibernate / JPA
+                   |
+                   v
+              MySQL Database
 ```
 
 ### Architectural Principles
@@ -345,8 +551,10 @@ Each module follows a layered architecture:
 - Centralized exception handling.
 - Database migrations using Flyway.
 - No direct exposure of JPA entities through API responses.
+- Pessimistic locking for critical stock operations.
+- Database constraints for data integrity.
 
-### Planned Package Structure
+### Package Structure
 
 ```text
 com.shopledger
@@ -359,11 +567,14 @@ com.shopledger
 │
 ├── shop
 │   ├── entity
-│   └── repository
+│   ├── dto
+│   ├── repository
+│   └── validation
 │
 ├── user
 │   ├── entity
-│   └── repository
+│   ├── repository
+│   └── service
 │
 ├── category
 │   ├── controller
@@ -380,6 +591,12 @@ com.shopledger
 │   └── service
 │
 ├── inventory
+│   ├── controller
+│   ├── dto
+│   ├── entity
+│   ├── repository
+│   └── service
+│
 ├── supplier
 ├── purchase
 ├── customer
@@ -398,7 +615,7 @@ com.shopledger
 
 ---
 
-# 🛠️ 6. Technology Stack
+# 🛠️ 9. Technology Stack
 
 | Technology | Purpose |
 |---|---|
@@ -436,7 +653,7 @@ com.shopledger
 
 ---
 
-# 🗄️ 7. Database Design & Migrations
+# 🗄️ 10. Database Design & Migrations
 
 ShopLedger uses MySQL with Spring Data JPA and Hibernate.
 
@@ -449,6 +666,10 @@ Database schema changes are managed through Flyway migrations.
 | shops | Stores shop information |
 | users | Stores shop users and authentication details |
 | categories | Stores shop-specific product categories |
+| products | Stores product information, pricing and stock quantity |
+| inventory_movements | Stores stock movement history |
+| shop_tax_profiles | Stores shop GST registration and state information |
+| product_tax_details | Stores product HSN codes and GST rates |
 
 ### Database Design Principles
 
@@ -458,6 +679,9 @@ Database schema changes are managed through Flyway migrations.
 - Indexes for tenant-specific queries.
 - UTC timestamp storage.
 - Database schema versioning with Flyway.
+- Database-level data integrity constraints.
+- Restricted deletion for important business relationships.
+- Decimal precision for financial and tax-related values.
 
 ### Planned Database Tables
 
@@ -470,7 +694,10 @@ categories
 products
 product_batches
 
-stock_movements
+inventory_movements
+
+shop_tax_profiles
+product_tax_details
 
 suppliers
 purchases
@@ -479,8 +706,8 @@ purchase_items
 customers
 customer_ledger
 
-bills
-bill_items
+invoices
+invoice_items
 invoice_counters
 
 payments
@@ -494,7 +721,7 @@ The final database schema will evolve as the business modules are implemented.
 
 ---
 
-# 🧪 8. Testing & Quality Assurance
+# 🧪 11. Testing & Quality Assurance
 
 Testing is being incorporated incrementally during development.
 
@@ -509,25 +736,61 @@ Testing is being incorporated incrementally during development.
 - Category creation and retrieval.
 - Category update and deactivation.
 - Pagination and sorting verification.
+- Product creation, update and retrieval.
+- Product deactivation.
+- Product search and pagination.
+- Product SKU validation.
+- Product repository integration tests using MySQL.
+- Inventory stock IN, OUT and adjustment tests.
+- Inventory movement history tests.
+- Inventory role authorization tests.
+- Inventory repository integration tests.
+- Shop tax profile DTO validation tests.
+- Product tax detail DTO validation tests.
+- GSTIN and state code validation tests.
+- GST rate range and decimal precision validation tests.
+
+### Automated Testing Progress
+
+**Unit Testing**
+- Category service and controller tests.
+- Product service and controller tests.
+- Inventory service and controller tests.
+- Request DTO validation tests.
+- Custom shop tax profile validation tests.
+
+**Integration Testing**
+- Product repository tests using MySQL.
+- Inventory repository tests using MySQL.
+- Tenant-scoped repository query verification.
+- Spring Security endpoint testing.
+
+**Current Test Coverage Highlights**
+- Product service tests: 100% coverage reported.
+- Inventory service tests: 100% coverage reported.
+- Inventory controller tests: completed.
+- Shop tax profile validation: 17 tests passing.
+- Product tax detail request validation: 18 tests passing.
 
 ### Planned Automated Tests
 
 **Unit Testing**
-- Service-layer business logic.
-- Validation rules.
 - Authentication workflows.
 - Billing and GST calculations.
-- Inventory calculations.
+- Payment processing.
+- Invoice number generation.
+- Purchase and supplier workflows.
 
 **Integration Testing**
-- Controller endpoint testing.
-- Spring Security authorization.
+- Controller endpoint testing for remaining modules.
 - MySQL integration using Testcontainers.
 - Tenant isolation.
 - Transaction rollback.
 - Concurrent billing and stock operations.
+- GST calculation and invoice persistence.
 
-**Quality Goals**
+### Quality Goals
+
 - At least 80% service-layer test coverage.
 - JaCoCo coverage reports.
 - Checkstyle and Spotless.
@@ -535,7 +798,7 @@ Testing is being incorporated incrementally during development.
 
 ---
 
-# ⚙️ 9. Getting Started
+# ⚙️ 12. Getting Started
 
 ### Prerequisites
 
@@ -592,7 +855,7 @@ Flyway manages database migrations during application startup.
 
 ---
 
-# 📡 10. API Testing
+# 📡 13. API Testing
 
 Use Postman or another REST API client to test the endpoints.
 
@@ -643,9 +906,40 @@ GET /api/v1/categories?page=0&size=10&sortBy=name&direction=asc
 Authorization: Bearer <JWT_ACCESS_TOKEN>
 ```
 
+### Inventory Stock IN
+
+```http
+POST /api/v1/inventory/stock-in
+Authorization: Bearer <JWT_ACCESS_TOKEN>
+Content-Type: application/json
+```
+
+### Inventory Stock OUT
+
+```http
+POST /api/v1/inventory/stock-out
+Authorization: Bearer <JWT_ACCESS_TOKEN>
+Content-Type: application/json
+```
+
+### Inventory Stock Adjustment
+
+```http
+POST /api/v1/inventory/adjust
+Authorization: Bearer <JWT_ACCESS_TOKEN>
+Content-Type: application/json
+```
+
+### Retrieve Inventory Movement History
+
+```http
+GET /api/v1/inventory/products/{productId}/history
+Authorization: Bearer <JWT_ACCESS_TOKEN>
+```
+
 ---
 
-# 📈 11. Development Roadmap
+# 📈 14. Development Roadmap
 
 ShopLedger is being developed in phases to maintain code quality and architectural consistency.
 
@@ -653,28 +947,30 @@ ShopLedger is being developed in phases to maintain code quality and architectur
 |---|---|---|
 | Phase 1 | Project foundation, configuration, common infrastructure | 🚧 Foundation established |
 | Phase 2 | Authentication, JWT and multi-tenancy | 🚧 Core authentication implemented |
-| Phase 3 | Categories and product catalog | 🚧 Category CRUD implemented |
-| Phase 4 | Inventory, suppliers and purchasing | 📋 Planned |
-| Phase 5 | Customers, billing, GST and payments | 📋 Planned |
+| Phase 3 | Categories and product catalog | ✅ Core category and product functionality implemented |
+| Phase 4 | Inventory, suppliers and purchasing | 🚧 Inventory implemented; suppliers and purchases pending |
+| Phase 5 | Customers, billing, GST and payments | 🚧 GST configuration foundation implemented; billing in development |
 | Phase 6 | Reports, audit and notifications | 📋 Planned |
 | Phase 7 | Security hardening, testing, Docker and CI/CD | 📋 Planned |
 
 ### Upcoming Development Tasks
 
-1. Complete category active/inactive filtering.
-2. Implement category role-based authorization.
-3. Add category cross-tenant integration tests.
-4. Build Product Management.
-5. Implement inventory and stock movement ledger.
-6. Develop supplier and purchase management.
-7. Implement customer management.
-8. Build transactional billing and GST calculations.
-9. Implement payment processing and invoice generation.
-10. Add reports, auditing, monitoring and deployment automation.
+1. Complete category active/inactive filtering and remaining authorization tests.
+2. Complete remaining product enhancements and authorization tests.
+3. Build product tax configuration APIs and service layer.
+4. Build shop tax profile APIs and service layer.
+5. Complete repository tests for GST configuration.
+6. Implement supplier management.
+7. Develop purchase management and stock receiving.
+8. Implement customer management.
+9. Build transactional billing and GST calculations.
+10. Implement payment processing and invoice generation.
+11. Integrate billing with inventory stock deduction.
+12. Add reports, auditing, monitoring and deployment automation.
 
 ---
 
-# 🎯 12. Key Backend Engineering Concepts
+# 🎯 15. Key Backend Engineering Concepts
 
 ShopLedger is intended to demonstrate practical backend engineering concepts, including:
 
@@ -694,13 +990,13 @@ ShopLedger is intended to demonstrate practical backend engineering concepts, in
 - Global exception handling.
 - Inventory ledger design.
 - GST and financial calculations.
-- Concurrency control.
-- Automated integration testing.
-- Docker and CI/CD.
+- BigDecimal precision handling.
+- Pessimistic locking and concurrency control.
+- Automated unit and integration testing.
 
 ---
 
-# 🔮 13. Future Enhancements
+# 🔮 16. Future Enhancements
 
 The following improvements are part of the longer-term roadmap:
 
@@ -715,6 +1011,8 @@ The following improvements are part of the longer-term roadmap:
 - GitHub Actions CI/CD pipeline.
 - Prometheus monitoring and structured logging.
 - Performance optimization and database indexing.
+- MySQL Testcontainers integration testing.
+- Automated GST and billing calculation testing.
 
 ---
 
