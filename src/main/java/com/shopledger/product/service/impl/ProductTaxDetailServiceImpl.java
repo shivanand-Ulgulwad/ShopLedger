@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.shopledger.product.dto.ProductTaxDetailResponse;
 
 @Service
 @RequiredArgsConstructor
@@ -23,7 +24,7 @@ public class ProductTaxDetailServiceImpl implements ProductTaxDetailService {
 
     @Override
     @Transactional
-    public ProductTaxDetailEntity createTaxDetails(
+    public ProductTaxDetailResponse createTaxDetails(
             ProductTaxDetailRequest request
     ) {
         Long shopId = currentUserService.getCurrentShopId();
@@ -54,26 +55,32 @@ public class ProductTaxDetailServiceImpl implements ProductTaxDetailService {
         taxDetails.setHsnCode(request.getHsnCode().trim());
         taxDetails.setGstRate(request.getGstRate());
 
-        return productTaxDetailRepository.save(taxDetails);
+        ProductTaxDetailEntity saved =
+                productTaxDetailRepository.save(taxDetails);
+
+        return mapToResponse(saved);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public ProductTaxDetailEntity getTaxDetails(Long productId) {
+    public ProductTaxDetailResponse getTaxDetails(Long productId) {
         Long shopId = currentUserService.getCurrentShopId();
 
-        return productTaxDetailRepository
-                .findByProduct_IdAndProduct_Shop_Id(productId, shopId)
-                .orElseThrow(() -> new ApiException(
-                        HttpStatus.NOT_FOUND,
-                        "PRODUCT_TAX_DETAILS_NOT_FOUND",
-                        "Tax details not found for this product"
-                ));
+        ProductTaxDetailEntity taxDetails =
+                productTaxDetailRepository
+                        .findByProduct_IdAndProduct_Shop_Id(productId, shopId)
+                        .orElseThrow(() -> new ApiException(
+                                HttpStatus.NOT_FOUND,
+                                "PRODUCT_TAX_DETAILS_NOT_FOUND",
+                                "Tax details not found for this product"
+                        ));
+
+        return mapToResponse(taxDetails);
     }
 
     @Override
     @Transactional
-    public ProductTaxDetailEntity updateTaxDetails(
+    public ProductTaxDetailResponse updateTaxDetails(
             Long productId,
             ProductTaxDetailRequest request
     ) {
@@ -104,7 +111,10 @@ public class ProductTaxDetailServiceImpl implements ProductTaxDetailService {
         taxDetails.setHsnCode(request.getHsnCode().trim());
         taxDetails.setGstRate(request.getGstRate());
 
-        return productTaxDetailRepository.save(taxDetails);
+        ProductTaxDetailEntity updated =
+                productTaxDetailRepository.save(taxDetails);
+
+        return mapToResponse(updated);
     }
 
     private ProductEntity getProductForCurrentShop(
@@ -118,5 +128,16 @@ public class ProductTaxDetailServiceImpl implements ProductTaxDetailService {
                         "PRODUCT_NOT_FOUND",
                         "Product not found"
                 ));
+    }
+
+    private ProductTaxDetailResponse mapToResponse(
+            ProductTaxDetailEntity taxDetails
+    ) {
+        return new ProductTaxDetailResponse(
+                taxDetails.getId(),
+                taxDetails.getProduct().getId(),
+                taxDetails.getHsnCode(),
+                taxDetails.getGstRate()
+        );
     }
 }

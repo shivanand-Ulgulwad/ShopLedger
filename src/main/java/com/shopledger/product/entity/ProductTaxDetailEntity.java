@@ -40,3 +40,5 @@ public class ProductTaxDetailEntity {
     @Column(name = "gst_rate", nullable = false, precision = 5, scale = 2)
     private BigDecimal gstRate;
 }
+
+

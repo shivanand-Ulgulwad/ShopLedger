@@ -1,20 +1,18 @@
-
 package com.shopledger.product.service;
 
 import com.shopledger.product.dto.ProductTaxDetailRequest;
-import com.shopledger.product.entity.ProductTaxDetailEntity;
+import com.shopledger.product.dto.ProductTaxDetailResponse;
 
 public interface ProductTaxDetailService {
 
-    ProductTaxDetailEntity createTaxDetails(
+    ProductTaxDetailResponse createTaxDetails(
             ProductTaxDetailRequest request
     );
 
-    ProductTaxDetailEntity getTaxDetails(Long productId);
+    ProductTaxDetailResponse getTaxDetails(Long productId);
 
-    ProductTaxDetailEntity updateTaxDetails(
+    ProductTaxDetailResponse updateTaxDetails(
             Long productId,
             ProductTaxDetailRequest request
     );
 }
-
