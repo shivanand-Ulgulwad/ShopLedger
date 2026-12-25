@@ -183,5 +183,57 @@ class ShopTaxProfileControllerTest {
 
         verifyNoInteractions(shopTaxProfileService);
     }
+
+    @Test
+    @WithMockUser(roles = "CASHIER")
+    void getTaxProfile_shouldReturnForbidden_whenUserIsNotOwner()
+            throws Exception {
+
+        mockMvc.perform(get("/api/v1/shop/tax-profile"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(shopTaxProfileService);
+    }
+
+    @Test
+    @WithMockUser(roles = "MANAGER")
+    void updateTaxProfile_shouldReturnForbidden_whenUserIsNotOwner()
+            throws Exception {
+
+        ShopTaxProfileRequest request = new ShopTaxProfileRequest();
+        request.setGstin("29ABCDE1234F1Z5");
+        request.setStateCode("29");
+        request.setStateName("Karnataka");
+        request.setRegistered(true);
+
+        mockMvc.perform(put("/api/v1/shop/tax-profile")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(shopTaxProfileService);
+    }
+
+    @Test
+    @WithMockUser(roles = "CASHIER")
+    void cashierCannotCreateShopTaxProfile_shouldReturnForbidden()
+            throws Exception {
+
+        ShopTaxProfileRequest request = new ShopTaxProfileRequest();
+        request.setGstin("27ABCDE1234F1Z5");
+        request.setStateCode("27");
+        request.setStateName("Maharashtra");
+        request.setRegistered(true);
+
+        mockMvc.perform(post("/api/v1/shop/tax-profile")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(shopTaxProfileService);
+    }
+
+
+
 }
 
