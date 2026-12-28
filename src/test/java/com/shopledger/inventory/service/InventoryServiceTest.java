@@ -444,7 +444,9 @@ class InventoryServiceTest {
                 .thenReturn(Optional.of(product));
 
         when(inventoryMovementRepository
-                .findAllByShop_IdAndProduct_IdOrderByCreatedAtDesc(shopId, productId))
+                .findAllByShop_IdAndProduct_IdOrderByCreatedAtDescIdDesc
+
+(shopId, productId))
                 .thenReturn(List.of(movement2, movement1));
 
         // Act
@@ -463,7 +465,9 @@ class InventoryServiceTest {
         assertEquals("Rice", history.get(0).getProductName());
 
         verify(inventoryMovementRepository, times(1))
-                .findAllByShop_IdAndProduct_IdOrderByCreatedAtDesc(shopId, productId);
+                .findAllByShop_IdAndProduct_IdOrderByCreatedAtDescIdDesc
+
+(shopId, productId);
     }
 
     @Test
@@ -487,7 +491,9 @@ class InventoryServiceTest {
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
 
         verify(inventoryMovementRepository, never())
-                .findAllByShop_IdAndProduct_IdOrderByCreatedAtDesc(
+                .findAllByShop_IdAndProduct_IdOrderByCreatedAtDescIdDesc
+
+(
                         shopId,
                         productId
                 );
@@ -510,7 +516,9 @@ class InventoryServiceTest {
                 .thenReturn(Optional.of(product));
 
         when(inventoryMovementRepository
-                .findAllByShop_IdAndProduct_IdOrderByCreatedAtDesc(shopId, productId))
+                .findAllByShop_IdAndProduct_IdOrderByCreatedAtDescIdDesc
+
+(shopId, productId))
                 .thenReturn(List.of());
 
         // Act
@@ -522,7 +530,9 @@ class InventoryServiceTest {
         assertTrue(history.isEmpty());
 
         verify(inventoryMovementRepository, times(1))
-                .findAllByShop_IdAndProduct_IdOrderByCreatedAtDesc(shopId, productId);
+                .findAllByShop_IdAndProduct_IdOrderByCreatedAtDescIdDesc
+
+(shopId, productId);
     }
 
 }

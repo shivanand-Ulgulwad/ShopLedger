@@ -2,7 +2,6 @@
 package com.shopledger.billing.entity;
 
 import com.shopledger.billing.enums.InvoiceStatus;
-import com.shopledger.billing.enums.PaymentMethod;
 import com.shopledger.billing.enums.PaymentStatus;
 import com.shopledger.shop.entity.ShopEntity;
 import jakarta.persistence.*;
@@ -71,6 +70,12 @@ public class InvoiceEntity {
     @Column(name = "grand_total", nullable = false, precision = 12, scale = 2)
     private BigDecimal grandTotal;
 
+    @Column(name = "amount_paid", nullable = false, precision = 12, scale = 2)
+    private BigDecimal amountPaid;
+
+    @Column(name = "balance_due", nullable = false, precision = 12, scale = 2)
+    private BigDecimal balanceDue;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "invoice_status", nullable = false, length = 20)
     private InvoiceStatus invoiceStatus;
@@ -79,9 +84,8 @@ public class InvoiceEntity {
     @Column(name = "payment_status", nullable = false, length = 20)
     private PaymentStatus paymentStatus;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "payment_method", length = 20)
-    private PaymentMethod paymentMethod;
+    @Version
+    private Long version;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

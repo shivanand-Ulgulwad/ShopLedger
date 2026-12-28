@@ -143,7 +143,7 @@ class InventoryMovementRepositoryTest extends AbstractMySqlIntegrationTest {
 
         List<InventoryMovementEntity> movements =
                 inventoryMovementRepository
-                        .findAllByShop_IdAndProduct_IdOrderByCreatedAtDesc(
+                        .findAllByShop_IdAndProduct_IdOrderByCreatedAtDescIdDesc(
                                 shop.getId(),
                                 product.getId()
                         );
@@ -177,7 +177,7 @@ class InventoryMovementRepositoryTest extends AbstractMySqlIntegrationTest {
 
         List<InventoryMovementEntity> movements =
                 inventoryMovementRepository
-                        .findAllByShop_IdAndProduct_IdOrderByCreatedAtDesc(
+                        .findAllByShop_IdAndProduct_IdOrderByCreatedAtDescIdDesc(
                                 anotherShopId,
                                 product.getId()
                         );
@@ -227,7 +227,7 @@ class InventoryMovementRepositoryTest extends AbstractMySqlIntegrationTest {
 
         List<InventoryMovementEntity> movements =
                 inventoryMovementRepository
-                        .findAllByShop_IdAndProduct_IdOrderByCreatedAtDesc(
+                        .findAllByShop_IdAndProduct_IdOrderByCreatedAtDescIdDesc(
                                 shop.getId(),
                                 product.getId()
                         );

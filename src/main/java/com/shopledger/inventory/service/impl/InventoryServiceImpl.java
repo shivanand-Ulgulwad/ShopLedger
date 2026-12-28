@@ -190,7 +190,7 @@ public class InventoryServiceImpl implements InventoryService {
 
         List<InventoryMovementEntity> movements =
                 inventoryMovementRepository
-                        .findAllByShop_IdAndProduct_IdOrderByCreatedAtDesc(
+                        .findAllByShop_IdAndProduct_IdOrderByCreatedAtDescIdDesc(
                                 shopId,
                                 productId
                         );
