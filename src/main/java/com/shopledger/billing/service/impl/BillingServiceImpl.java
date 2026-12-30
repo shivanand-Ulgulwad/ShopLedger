@@ -55,6 +55,8 @@ public class BillingServiceImpl implements BillingService {
     public InvoiceResponse createInvoice(InvoiceRequest request) {
         Long shopId = currentUserService.getCurrentShopId();
 
+        validateInvoiceDate(request.getInvoiceDate());
+
         InvoiceContext context = loadInvoiceContext(
                 shopId,
                 request.getPlaceOfSupplyStateCode()
@@ -63,7 +65,7 @@ public class BillingServiceImpl implements BillingService {
         ShopEntity shop = context.shop();
         boolean interState = context.interState();
 
-        validateInvoiceDate(request.getInvoiceDate());
+
 
         InvoiceEntity invoice = initializeInvoice(
                 shop,
@@ -139,9 +141,10 @@ public class BillingServiceImpl implements BillingService {
             item.setInvoice(invoice);
         }
 
-        invoiceItemRepository.saveAll(invoiceItems);
+        invoiceItems = invoiceItemRepository.saveAll(invoiceItems);
 
-        return null;
+        return mapInvoiceResponse(invoice, invoiceItems);
+
     }
 
     private InvoiceContext loadInvoiceContext(
@@ -346,6 +349,42 @@ public class BillingServiceImpl implements BillingService {
         response.setSgstAmount(item.getSgstAmount());
         response.setIgstAmount(item.getIgstAmount());
         response.setTotalAmount(item.getTotalAmount());
+
+        return response;
+    }
+
+    private InvoiceResponse mapInvoiceResponse(InvoiceEntity invoice, List<InvoiceItemEntity> invoiceItems) {
+
+        InvoiceResponse response = new InvoiceResponse();
+
+        response.setId(invoice.getId());
+        response.setInvoiceNumber(invoice.getInvoiceNumber());
+        response.setInvoiceDate(invoice.getInvoiceDate());
+
+        response.setSubtotal(invoice.getSubtotal());
+        response.setDiscountAmount(invoice.getDiscountAmount());
+
+        response.setCgstAmount(invoice.getCgstAmount());
+        response.setSgstAmount(invoice.getSgstAmount());
+        response.setIgstAmount(invoice.getIgstAmount());
+        response.setTotalTax(invoice.getTotalTax());
+
+        response.setGrandTotal(invoice.getGrandTotal());
+        response.setAmountPaid(invoice.getAmountPaid());
+        response.setBalanceDue(invoice.getBalanceDue());
+
+        response.setInvoiceStatus(invoice.getInvoiceStatus());
+        response.setPaymentStatus(invoice.getPaymentStatus());
+
+        response.setItems(
+                invoiceItems.stream()
+                        .map(this::mapInvoiceItem)
+                        .toList()
+        );
+
+        response.setPayments(List.of());
+
+        response.setCreatedAt(invoice.getCreatedAt());
 
         return response;
     }
