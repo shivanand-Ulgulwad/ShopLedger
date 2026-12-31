@@ -5,6 +5,8 @@ import com.shopledger.billing.dto.InvoiceItemRequest;
 import com.shopledger.billing.dto.InvoiceRequest;
 import com.shopledger.billing.dto.InvoiceResponse;
 import com.shopledger.billing.entity.InvoiceEntity;
+import com.shopledger.billing.entity.PaymentEntity;
+import com.shopledger.billing.enums.PaymentMethod;
 import com.shopledger.billing.enums.PaymentStatus;
 import com.shopledger.billing.repository.InvoiceItemRepository;
 import com.shopledger.billing.repository.InvoiceRepository;
@@ -30,6 +32,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -972,5 +975,164 @@ class BillingServiceImplTest {
         verify(inventoryService, never())
                 .stockOut(any(StockMovementRequest.class));
     }
+
+    @Test
+    void getInvoice_shouldReturnInvoiceSuccessfully() {
+
+        // Arrange
+        Long shopId = 1L;
+        Long invoiceId = 500L;
+
+        InvoiceEntity invoice = new InvoiceEntity();
+        invoice.setId(invoiceId);
+        invoice.setInvoiceNumber("INV-2026-001");
+        invoice.setInvoiceDate(LocalDate.now());
+
+        when(currentUserService.getCurrentShopId())
+                .thenReturn(shopId);
+
+        when(invoiceRepository.findByIdAndShop_Id(invoiceId, shopId))
+                .thenReturn(Optional.of(invoice));
+
+        when(invoiceItemRepository
+                .findAllByInvoice_IdAndInvoice_Shop_Id(invoiceId, shopId))
+                .thenReturn(List.of());
+
+        when(paymentRepository
+                .findAllByInvoice_IdAndInvoice_Shop_IdOrderByPaidAtAsc(invoiceId, shopId))
+                .thenReturn(List.of());
+
+        // Act
+        InvoiceResponse response = billingService.getInvoice(invoiceId);
+
+        // Assert
+        assertNotNull(response);
+        assertEquals(invoiceId, response.getId());
+        assertEquals("INV-2026-001", response.getInvoiceNumber());
+        assertEquals(LocalDate.now(), response.getInvoiceDate());
+
+        assertNotNull(response.getItems());
+        assertTrue(response.getItems().isEmpty());
+
+        assertNotNull(response.getPayments());
+        assertTrue(response.getPayments().isEmpty());
+
+        verify(currentUserService).getCurrentShopId();
+        verify(invoiceRepository).findByIdAndShop_Id(invoiceId, shopId);
+        verify(invoiceItemRepository)
+                .findAllByInvoice_IdAndInvoice_Shop_Id(invoiceId, shopId);
+        verify(paymentRepository)
+                .findAllByInvoice_IdAndInvoice_Shop_IdOrderByPaidAtAsc(invoiceId, shopId);
+    }
+
+    @Test
+    void getInvoice_shouldReturnPaymentHistory() {
+
+        // Arrange
+        Long shopId = 1L;
+        Long invoiceId = 500L;
+
+        InvoiceEntity invoice = new InvoiceEntity();
+        invoice.setId(invoiceId);
+        invoice.setInvoiceNumber("INV-2026-002");
+
+        PaymentEntity firstPayment = new PaymentEntity();
+        firstPayment.setId(1L);
+        firstPayment.setAmount(new BigDecimal("500.00"));
+        firstPayment.setPaymentMethod(PaymentMethod.UPI);
+        firstPayment.setReferenceNumber("UPI-REF-001");
+        firstPayment.setNotes("First payment");
+        firstPayment.setPaidAt(Instant.parse("2026-12-30T10:00:00Z"));
+        firstPayment.setCreatedAt(Instant.parse("2026-12-30T10:01:00Z"));
+
+        PaymentEntity secondPayment = new PaymentEntity();
+        secondPayment.setId(2L);
+        secondPayment.setAmount(new BigDecimal("300.00"));
+        secondPayment.setPaymentMethod(PaymentMethod.CASH);
+        secondPayment.setReferenceNumber("CASH-REF-001");
+        secondPayment.setNotes("Second payment");
+        secondPayment.setPaidAt(Instant.parse("2026-12-31T10:00:00Z"));
+        secondPayment.setCreatedAt(Instant.parse("2026-12-31T10:01:00Z"));
+
+        when(currentUserService.getCurrentShopId())
+                .thenReturn(shopId);
+
+        when(invoiceRepository.findByIdAndShop_Id(invoiceId, shopId))
+                .thenReturn(Optional.of(invoice));
+
+        when(invoiceItemRepository
+                .findAllByInvoice_IdAndInvoice_Shop_Id(invoiceId, shopId))
+                .thenReturn(List.of());
+
+        when(paymentRepository
+                .findAllByInvoice_IdAndInvoice_Shop_IdOrderByPaidAtAsc(invoiceId, shopId))
+                .thenReturn(List.of(firstPayment, secondPayment));
+
+        // Act
+        InvoiceResponse response = billingService.getInvoice(invoiceId);
+
+        // Assert
+        assertNotNull(response);
+        assertEquals(2, response.getPayments().size());
+
+        assertEquals(1L, response.getPayments().get(0).getId());
+        assertEquals(invoiceId, response.getPayments().get(0).getInvoiceId());
+        assertEquals("INV-2026-002", response.getPayments().get(0).getInvoiceNumber());
+        assertEquals(0, new BigDecimal("500.00")
+                .compareTo(response.getPayments().get(0).getAmount()));
+        assertEquals(PaymentMethod.UPI, response.getPayments().get(0).getPaymentMethod());
+        assertEquals("UPI-REF-001", response.getPayments().get(0).getReferenceNumber());
+
+        assertEquals(2L, response.getPayments().get(1).getId());
+        assertEquals(0, new BigDecimal("300.00")
+                .compareTo(response.getPayments().get(1).getAmount()));
+        assertEquals(PaymentMethod.CASH, response.getPayments().get(1).getPaymentMethod());
+
+        assertEquals(
+                Instant.parse("2026-12-30T10:00:00Z"),
+                response.getPayments().get(0).getPaidAt()
+        );
+
+        assertEquals(
+                Instant.parse("2026-12-31T10:00:00Z"),
+                response.getPayments().get(1).getPaidAt()
+        );
+
+        verify(paymentRepository)
+                .findAllByInvoice_IdAndInvoice_Shop_IdOrderByPaidAtAsc(invoiceId, shopId);
+    }
+
+    @Test
+    void getInvoice_shouldRejectInvoiceFromAnotherShop() {
+
+        // Arrange
+        Long currentShopId = 1L;
+        Long invoiceId = 500L;
+
+        when(currentUserService.getCurrentShopId())
+                .thenReturn(currentShopId);
+
+        // Invoice does not belong to the authenticated shop.
+        when(invoiceRepository.findByIdAndShop_Id(invoiceId, currentShopId))
+                .thenReturn(Optional.empty());
+
+        // Act & Assert
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> billingService.getInvoice(invoiceId)
+        );
+
+        assertEquals("INVOICE_NOT_FOUND", exception.getErrorCode());
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
+
+        // Child records must never be queried.
+        verify(invoiceItemRepository, never())
+                .findAllByInvoice_IdAndInvoice_Shop_Id(any(), any());
+
+        verify(paymentRepository, never())
+                .findAllByInvoice_IdAndInvoice_Shop_IdOrderByPaidAtAsc(any(), any());
+    }
+
+
 
 }

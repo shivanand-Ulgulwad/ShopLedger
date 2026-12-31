@@ -6,4 +6,5 @@ import com.shopledger.billing.dto.InvoiceResponse;
 public interface BillingService {
 
     InvoiceResponse createInvoice(InvoiceRequest request);
+    public InvoiceResponse getInvoice(Long invoiceId);
 }

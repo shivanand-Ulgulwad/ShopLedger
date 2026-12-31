@@ -1,12 +1,10 @@
 package com.shopledger.billing.service.impl;
 
 import com.shopledger.auth.service.CurrentUserService;
-import com.shopledger.billing.dto.InvoiceItemRequest;
-import com.shopledger.billing.dto.InvoiceItemResponse;
-import com.shopledger.billing.dto.InvoiceRequest;
-import com.shopledger.billing.dto.InvoiceResponse;
+import com.shopledger.billing.dto.*;
 import com.shopledger.billing.entity.InvoiceEntity;
 import com.shopledger.billing.entity.InvoiceItemEntity;
+import com.shopledger.billing.entity.PaymentEntity;
 import com.shopledger.billing.enums.InvoiceStatus;
 import com.shopledger.billing.enums.PaymentStatus;
 import com.shopledger.billing.repository.InvoiceItemRepository;
@@ -143,9 +141,37 @@ public class BillingServiceImpl implements BillingService {
 
         invoiceItems = invoiceItemRepository.saveAll(invoiceItems);
 
-        return mapInvoiceResponse(invoice, invoiceItems);
+        return mapInvoiceResponse(invoice, invoiceItems, List.of());
 
     }
+
+
+    @Override
+    @Transactional(readOnly = true)
+    public InvoiceResponse getInvoice(Long invoiceId) {
+
+        Long shopId = currentUserService.getCurrentShopId();
+
+        InvoiceEntity invoice = invoiceRepository
+                .findByIdAndShop_Id(invoiceId, shopId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND,
+                        "INVOICE_NOT_FOUND",
+                        "Invoice not found"
+                ));
+
+        List<InvoiceItemEntity> invoiceItems = invoiceItemRepository
+                .findAllByInvoice_IdAndInvoice_Shop_Id(invoiceId, shopId);
+
+        List<PaymentEntity> payments = paymentRepository
+                .findAllByInvoice_IdAndInvoice_Shop_IdOrderByPaidAtAsc(
+                        invoiceId,
+                        shopId
+                );
+
+        return mapInvoiceResponse(invoice, invoiceItems, payments);
+    }
+
 
     private InvoiceContext loadInvoiceContext(
             Long shopId,
@@ -353,7 +379,12 @@ public class BillingServiceImpl implements BillingService {
         return response;
     }
 
-    private InvoiceResponse mapInvoiceResponse(InvoiceEntity invoice, List<InvoiceItemEntity> invoiceItems) {
+
+    private InvoiceResponse mapInvoiceResponse(
+            InvoiceEntity invoice,
+            List<InvoiceItemEntity> invoiceItems,
+            List<PaymentEntity> payments
+    ) {
 
         InvoiceResponse response = new InvoiceResponse();
 
@@ -382,12 +413,37 @@ public class BillingServiceImpl implements BillingService {
                         .toList()
         );
 
-        response.setPayments(List.of());
+        response.setPayments(
+                payments.stream()
+                        .map(payment -> mapPaymentResponse(payment, invoice))
+                        .toList()
+        );
 
         response.setCreatedAt(invoice.getCreatedAt());
 
         return response;
     }
+
+    private PaymentResponse mapPaymentResponse(
+            PaymentEntity payment,
+            InvoiceEntity invoice
+    ) {
+
+        PaymentResponse response = new PaymentResponse();
+
+        response.setId(payment.getId());
+        response.setInvoiceId(invoice.getId());
+        response.setInvoiceNumber(invoice.getInvoiceNumber());
+        response.setAmount(payment.getAmount());
+        response.setPaymentMethod(payment.getPaymentMethod());
+        response.setReferenceNumber(payment.getReferenceNumber());
+        response.setNotes(payment.getNotes());
+        response.setPaidAt(payment.getPaidAt());
+        response.setCreatedAt(payment.getCreatedAt());
+
+        return response;
+    }
+
 
     private record InvoiceContext(
             ShopEntity shop,
