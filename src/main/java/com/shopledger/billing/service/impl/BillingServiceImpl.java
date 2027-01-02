@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -451,4 +452,78 @@ public class BillingServiceImpl implements BillingService {
             boolean interState
     ) {
     }
+
+    @Override
+    @Transactional
+    public PaymentResponse recordPayment(
+            Long invoiceId,
+            PaymentRequest request
+    ) {
+        Long shopId = currentUserService.getCurrentShopId();
+
+        // 1. Retrieve and lock the invoice for this shop
+        InvoiceEntity invoice = invoiceRepository
+                .findByIdAndShopIdForUpdate(invoiceId, shopId)
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.NOT_FOUND,
+                        "INVOICE_NOT_FOUND",
+                        "Invoice not found"
+                ));
+
+        // 2. Prevent payments against cancelled invoices
+        if (invoice.getInvoiceStatus() == InvoiceStatus.CANCELLED) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVOICE_CANCELLED",
+                    "Cannot record payment for a cancelled invoice"
+            );
+        }
+
+        // 3. Validate the outstanding balance
+        BigDecimal balanceDue = invoice.getBalanceDue();
+
+        if (request.getAmount().compareTo(balanceDue) > 0) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "PAYMENT_EXCEEDS_BALANCE",
+                    "Payment amount cannot exceed the outstanding balance"
+            );
+        }
+
+        // 4. Create the payment transaction
+        PaymentEntity payment = new PaymentEntity();
+
+        payment.setInvoice(invoice);
+        payment.setAmount(request.getAmount());
+        payment.setPaymentMethod(request.getPaymentMethod());
+        payment.setReferenceNumber(request.getReferenceNumber());
+        payment.setNotes(request.getNotes());
+        payment.setPaidAt(Instant.now());
+
+        payment = paymentRepository.saveAndFlush(payment);
+
+        // 5. Update invoice payment totals
+        BigDecimal amountPaid = zeroIfNull(invoice.getAmountPaid())
+                .add(request.getAmount());
+
+        BigDecimal remainingBalance = balanceDue
+                .subtract(request.getAmount());
+
+        invoice.setAmountPaid(amountPaid);
+        invoice.setBalanceDue(remainingBalance);
+
+        // 6. Update payment status
+        if (remainingBalance.compareTo(BigDecimal.ZERO) == 0) {
+            invoice.setPaymentStatus(PaymentStatus.PAID);
+        } else {
+            invoice.setPaymentStatus(PaymentStatus.PARTIALLY_PAID);
+        }
+
+        invoiceRepository.save(invoice);
+
+        // 7. Return the newly recorded payment
+        return mapPaymentResponse(payment, invoice);
+    }
+
+
 }

@@ -1,11 +1,10 @@
 package com.shopledger.billing.service;
 
 import com.shopledger.auth.service.CurrentUserService;
-import com.shopledger.billing.dto.InvoiceItemRequest;
-import com.shopledger.billing.dto.InvoiceRequest;
-import com.shopledger.billing.dto.InvoiceResponse;
+import com.shopledger.billing.dto.*;
 import com.shopledger.billing.entity.InvoiceEntity;
 import com.shopledger.billing.entity.PaymentEntity;
+import com.shopledger.billing.enums.InvoiceStatus;
 import com.shopledger.billing.enums.PaymentMethod;
 import com.shopledger.billing.enums.PaymentStatus;
 import com.shopledger.billing.repository.InvoiceItemRepository;
@@ -26,6 +25,7 @@ import com.shopledger.shop.repository.ShopTaxProfileRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -1133,6 +1133,389 @@ class BillingServiceImplTest {
                 .findAllByInvoice_IdAndInvoice_Shop_IdOrderByPaidAtAsc(any(), any());
     }
 
+    @Test
+    void recordPayment_shouldRecordPartialPaymentSuccessfully() {
 
+        // Arrange
+        Long shopId = 1L;
+        Long invoiceId = 500L;
+
+        InvoiceEntity invoice = new InvoiceEntity();
+        invoice.setId(invoiceId);
+        invoice.setInvoiceNumber("INV-2026-001");
+        invoice.setInvoiceStatus(InvoiceStatus.COMPLETED);
+        invoice.setPaymentStatus(PaymentStatus.UNPAID);
+        invoice.setGrandTotal(new BigDecimal("1180.00"));
+        invoice.setAmountPaid(BigDecimal.ZERO);
+        invoice.setBalanceDue(new BigDecimal("1180.00"));
+
+        PaymentRequest request = new PaymentRequest();
+        request.setAmount(new BigDecimal("500.00"));
+        request.setPaymentMethod(PaymentMethod.UPI);
+        request.setReferenceNumber("UPI-REF-001");
+        request.setNotes("Partial payment");
+
+        when(currentUserService.getCurrentShopId())
+                .thenReturn(shopId);
+
+        when(invoiceRepository.findByIdAndShopIdForUpdate(invoiceId, shopId))
+                .thenReturn(Optional.of(invoice));
+
+        when(paymentRepository.saveAndFlush(any(PaymentEntity.class)))
+                .thenAnswer(invocation -> {
+                    PaymentEntity payment = invocation.getArgument(0);
+                    payment.setId(1L);
+                    return payment;
+                });
+
+        when(invoiceRepository.save(any(InvoiceEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        PaymentResponse response = billingService.recordPayment(invoiceId, request);
+
+        // Assert
+        assertNotNull(response);
+        assertEquals(1L, response.getId());
+        assertEquals(invoiceId, response.getInvoiceId());
+        assertEquals("INV-2026-001", response.getInvoiceNumber());
+
+        assertEquals(0, new BigDecimal("500.00").compareTo(response.getAmount()));
+        assertEquals(PaymentMethod.UPI, response.getPaymentMethod());
+        assertEquals("UPI-REF-001", response.getReferenceNumber());
+
+        assertEquals(0, new BigDecimal("500.00")
+                .compareTo(invoice.getAmountPaid()));
+
+        assertEquals(0, new BigDecimal("680.00")
+                .compareTo(invoice.getBalanceDue()));
+
+        assertEquals(PaymentStatus.PARTIALLY_PAID, invoice.getPaymentStatus());
+
+        verify(invoiceRepository).findByIdAndShopIdForUpdate(invoiceId, shopId);
+        verify(paymentRepository).saveAndFlush(any(PaymentEntity.class));
+        verify(invoiceRepository).save(invoice);
+    }
+
+    @Test
+    void recordPayment_shouldMarkInvoiceAsPaidWhenFullBalanceIsReceived() {
+
+        // Arrange
+        Long shopId = 1L;
+        Long invoiceId = 501L;
+
+        InvoiceEntity invoice = new InvoiceEntity();
+        invoice.setId(invoiceId);
+        invoice.setInvoiceNumber("INV-2026-002");
+        invoice.setInvoiceStatus(InvoiceStatus.COMPLETED);
+        invoice.setPaymentStatus(PaymentStatus.UNPAID);
+        invoice.setGrandTotal(new BigDecimal("1180.00"));
+        invoice.setAmountPaid(BigDecimal.ZERO);
+        invoice.setBalanceDue(new BigDecimal("1180.00"));
+
+        PaymentRequest request = new PaymentRequest();
+        request.setAmount(new BigDecimal("1180.00"));
+        request.setPaymentMethod(PaymentMethod.CASH);
+
+        when(currentUserService.getCurrentShopId()).thenReturn(shopId);
+
+        when(invoiceRepository.findByIdAndShopIdForUpdate(invoiceId, shopId))
+                .thenReturn(Optional.of(invoice));
+
+        when(paymentRepository.saveAndFlush(any(PaymentEntity.class)))
+                .thenAnswer(invocation -> {
+                    PaymentEntity payment = invocation.getArgument(0);
+                    payment.setId(2L);
+                    return payment;
+                });
+
+        when(invoiceRepository.save(any(InvoiceEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        PaymentResponse response = billingService.recordPayment(invoiceId, request);
+
+        // Assert
+        assertNotNull(response);
+        assertEquals(2L, response.getId());
+        assertEquals(PaymentMethod.CASH, response.getPaymentMethod());
+
+        assertEquals(0, new BigDecimal("1180.00")
+                .compareTo(invoice.getAmountPaid()));
+
+        assertEquals(0, BigDecimal.ZERO.compareTo(invoice.getBalanceDue()));
+
+        assertEquals(PaymentStatus.PAID, invoice.getPaymentStatus());
+
+        verify(paymentRepository).saveAndFlush(any(PaymentEntity.class));
+        verify(invoiceRepository).save(invoice);
+    }
+
+    @Test
+    void recordPayment_shouldRejectPaymentExceedingBalance() {
+
+        // Arrange
+        Long shopId = 1L;
+        Long invoiceId = 502L;
+
+        InvoiceEntity invoice = new InvoiceEntity();
+        invoice.setId(invoiceId);
+        invoice.setInvoiceStatus(InvoiceStatus.COMPLETED);
+        invoice.setBalanceDue(new BigDecimal("680.00"));
+        invoice.setAmountPaid(new BigDecimal("500.00"));
+
+        PaymentRequest request = new PaymentRequest();
+        request.setAmount(new BigDecimal("700.00"));
+        request.setPaymentMethod(PaymentMethod.UPI);
+
+        when(currentUserService.getCurrentShopId()).thenReturn(shopId);
+
+        when(invoiceRepository.findByIdAndShopIdForUpdate(invoiceId, shopId))
+                .thenReturn(Optional.of(invoice));
+
+        // Act & Assert
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> billingService.recordPayment(invoiceId, request)
+        );
+
+        assertEquals("PAYMENT_EXCEEDS_BALANCE", exception.getErrorCode());
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+
+        verify(paymentRepository, never()).saveAndFlush(any(PaymentEntity.class));
+        verify(invoiceRepository, never()).save(any(InvoiceEntity.class));
+    }
+
+    @Test
+    void recordPayment_shouldRejectPaymentForCancelledInvoice() {
+
+        // Arrange
+        Long shopId = 1L;
+        Long invoiceId = 503L;
+
+        InvoiceEntity invoice = new InvoiceEntity();
+        invoice.setId(invoiceId);
+        invoice.setInvoiceStatus(InvoiceStatus.CANCELLED);
+        invoice.setBalanceDue(new BigDecimal("1180.00"));
+        invoice.setAmountPaid(BigDecimal.ZERO);
+
+        PaymentRequest request = new PaymentRequest();
+        request.setAmount(new BigDecimal("500.00"));
+        request.setPaymentMethod(PaymentMethod.UPI);
+
+        when(currentUserService.getCurrentShopId()).thenReturn(shopId);
+
+        when(invoiceRepository.findByIdAndShopIdForUpdate(invoiceId, shopId))
+                .thenReturn(Optional.of(invoice));
+
+        // Act & Assert
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> billingService.recordPayment(invoiceId, request)
+        );
+
+        assertEquals("INVOICE_CANCELLED", exception.getErrorCode());
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+
+        verify(paymentRepository, never()).saveAndFlush(any(PaymentEntity.class));
+        verify(invoiceRepository, never()).save(any(InvoiceEntity.class));
+    }
+
+    @Test
+    void recordPayment_shouldRejectInvoiceNotFoundForCurrentShop() {
+
+        // Arrange
+        Long shopId = 1L;
+        Long invoiceId = 504L;
+
+        PaymentRequest request = new PaymentRequest();
+        request.setAmount(new BigDecimal("500.00"));
+        request.setPaymentMethod(PaymentMethod.CASH);
+
+        when(currentUserService.getCurrentShopId()).thenReturn(shopId);
+
+        when(invoiceRepository.findByIdAndShopIdForUpdate(invoiceId, shopId))
+                .thenReturn(Optional.empty());
+
+        // Act & Assert
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> billingService.recordPayment(invoiceId, request)
+        );
+
+        assertEquals("INVOICE_NOT_FOUND", exception.getErrorCode());
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());
+
+        verify(paymentRepository, never()).saveAndFlush(any(PaymentEntity.class));
+        verify(invoiceRepository, never()).save(any(InvoiceEntity.class));
+    }
+
+    @Test
+    void recordPayment_shouldMarkInvoicePaidAfterMultiplePayments() {
+
+        // Arrange
+        Long shopId = 1L;
+        Long invoiceId = 505L;
+
+        InvoiceEntity invoice = new InvoiceEntity();
+        invoice.setId(invoiceId);
+        invoice.setInvoiceNumber("INV-2026-005");
+        invoice.setInvoiceStatus(InvoiceStatus.COMPLETED);
+        invoice.setPaymentStatus(PaymentStatus.PARTIALLY_PAID);
+        invoice.setGrandTotal(new BigDecimal("1180.00"));
+        invoice.setAmountPaid(new BigDecimal("500.00"));
+        invoice.setBalanceDue(new BigDecimal("680.00"));
+
+        PaymentRequest request = new PaymentRequest();
+        request.setAmount(new BigDecimal("680.00"));
+        request.setPaymentMethod(PaymentMethod.CASH);
+
+        when(currentUserService.getCurrentShopId()).thenReturn(shopId);
+
+        when(invoiceRepository.findByIdAndShopIdForUpdate(invoiceId, shopId))
+                .thenReturn(Optional.of(invoice));
+
+        when(paymentRepository.saveAndFlush(any(PaymentEntity.class)))
+                .thenAnswer(invocation -> {
+                    PaymentEntity payment = invocation.getArgument(0);
+                    payment.setId(3L);
+                    return payment;
+                });
+
+        when(invoiceRepository.save(any(InvoiceEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        PaymentResponse response = billingService.recordPayment(invoiceId, request);
+
+        // Assert
+        assertNotNull(response);
+
+        assertEquals(0, new BigDecimal("680.00")
+                .compareTo(response.getAmount()));
+
+        assertEquals(0, new BigDecimal("1180.00")
+                .compareTo(invoice.getAmountPaid()));
+
+        assertEquals(0, BigDecimal.ZERO.compareTo(invoice.getBalanceDue()));
+
+        assertEquals(PaymentStatus.PAID, invoice.getPaymentStatus());
+
+        verify(paymentRepository).saveAndFlush(any(PaymentEntity.class));
+        verify(invoiceRepository).save(invoice);
+    }
+
+    @Test
+    void recordPayment_shouldSavePaymentWithCorrectDetails() {
+
+        // Arrange
+        Long shopId = 1L;
+        Long invoiceId = 506L;
+
+        InvoiceEntity invoice = new InvoiceEntity();
+        invoice.setId(invoiceId);
+        invoice.setInvoiceNumber("INV-2026-006");
+        invoice.setInvoiceStatus(InvoiceStatus.COMPLETED);
+        invoice.setPaymentStatus(PaymentStatus.UNPAID);
+        invoice.setAmountPaid(BigDecimal.ZERO);
+        invoice.setBalanceDue(new BigDecimal("1180.00"));
+
+        PaymentRequest request = new PaymentRequest();
+        request.setAmount(new BigDecimal("300.00"));
+        request.setPaymentMethod(PaymentMethod.UPI);
+        request.setReferenceNumber("UPI-TEST-006");
+        request.setNotes("Customer advance payment");
+
+        when(currentUserService.getCurrentShopId()).thenReturn(shopId);
+
+        when(invoiceRepository.findByIdAndShopIdForUpdate(invoiceId, shopId))
+                .thenReturn(Optional.of(invoice));
+
+        when(paymentRepository.saveAndFlush(any(PaymentEntity.class)))
+                .thenAnswer(invocation -> {
+                    PaymentEntity payment = invocation.getArgument(0);
+                    payment.setId(4L);
+                    return payment;
+                });
+
+        when(invoiceRepository.save(any(InvoiceEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        billingService.recordPayment(invoiceId, request);
+
+        // Assert
+        ArgumentCaptor<PaymentEntity> captor =
+                ArgumentCaptor.forClass(PaymentEntity.class);
+
+        verify(paymentRepository).saveAndFlush(captor.capture());
+
+        PaymentEntity savedPayment = captor.getValue();
+
+        assertSame(invoice, savedPayment.getInvoice());
+
+        assertEquals(0, new BigDecimal("300.00")
+                .compareTo(savedPayment.getAmount()));
+
+        assertEquals(PaymentMethod.UPI, savedPayment.getPaymentMethod());
+        assertEquals("UPI-TEST-006", savedPayment.getReferenceNumber());
+        assertEquals("Customer advance payment", savedPayment.getNotes());
+
+        assertNotNull(savedPayment.getPaidAt());
+    }
+
+    @Test
+    void recordPayment_shouldReturnCorrectPaymentResponse() {
+
+        // Arrange
+        Long shopId = 1L;
+        Long invoiceId = 507L;
+
+        InvoiceEntity invoice = new InvoiceEntity();
+        invoice.setId(invoiceId);
+        invoice.setInvoiceNumber("INV-2026-007");
+        invoice.setInvoiceStatus(InvoiceStatus.COMPLETED);
+        invoice.setPaymentStatus(PaymentStatus.UNPAID);
+        invoice.setAmountPaid(BigDecimal.ZERO);
+        invoice.setBalanceDue(new BigDecimal("1180.00"));
+
+        PaymentRequest request = new PaymentRequest();
+        request.setAmount(new BigDecimal("250.00"));
+        request.setPaymentMethod(PaymentMethod.CARD);
+        request.setReferenceNumber("CARD-REF-007");
+        request.setNotes("Card payment");
+
+        when(currentUserService.getCurrentShopId()).thenReturn(shopId);
+
+        when(invoiceRepository.findByIdAndShopIdForUpdate(invoiceId, shopId))
+                .thenReturn(Optional.of(invoice));
+
+        when(paymentRepository.saveAndFlush(any(PaymentEntity.class)))
+                .thenAnswer(invocation -> {
+                    PaymentEntity payment = invocation.getArgument(0);
+                    payment.setId(5L);
+                    return payment;
+                });
+
+        when(invoiceRepository.save(any(InvoiceEntity.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        // Act
+        PaymentResponse response = billingService.recordPayment(invoiceId, request);
+
+        // Assert
+        assertNotNull(response);
+        assertEquals(5L, response.getId());
+        assertEquals(invoiceId, response.getInvoiceId());
+        assertEquals("INV-2026-007", response.getInvoiceNumber());
+
+        assertEquals(0, new BigDecimal("250.00")
+                .compareTo(response.getAmount()));
+
+        assertEquals(PaymentMethod.CARD, response.getPaymentMethod());
+        assertEquals("CARD-REF-007", response.getReferenceNumber());
+        assertEquals("Card payment", response.getNotes());
+        assertNotNull(response.getPaidAt());
+    }
 
 }
